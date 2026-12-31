@@ -1,5 +1,5 @@
 # coding:utf-8
-from PyQt5.QtCore import QSize, Qt, pyqtSignal, QPoint, QRectF, QPropertyAnimation, pyqtProperty
+from PyQt5.QtCore import QSize, Qt, pyqtSignal, QPoint, QRectF, QEvent, QSignalBlocker, QPropertyAnimation, pyqtProperty
 from PyQt5.QtGui import QColor, QMouseEvent, QPainter, QPainterPath
 from PyQt5.QtWidgets import (QProxyStyle, QSlider, QStyle, QStyleOptionSlider,
                              QWidget)
@@ -104,9 +104,15 @@ class Slider(QSlider):
         self.darkGrooveColor = QColor()
         self.setOrientation(self.orientation())
 
-        self.handle.pressed.connect(self.sliderPressed)
-        self.handle.released.connect(self.sliderReleased)
+        self.handle.installEventFilter(self)
+        self.handle.pressed.connect(lambda: self.setSliderDown(True))
+        self.handle.released.connect(lambda: self.setSliderDown(False))
         self.valueChanged.connect(self._adjustHandlePos)
+
+    def eventFilter(self, obj, e):
+        if obj is self.handle and e.type() in (QEvent.UngrabMouse, QEvent.Hide, QEvent.WindowDeactivate):
+            self.setSliderDown(False)
+        return super().eventFilter(obj, e)
 
     def setThemeColor(self, light, dark):
         self.lightGrooveColor = QColor(light)
@@ -127,8 +133,20 @@ class Slider(QSlider):
         self.clicked.emit(self.value())
 
     def mouseMoveEvent(self, e: QMouseEvent):
-        self.setValue(self._posToValue(e.pos()))
         self._pressedPos = e.pos()
+        value = self._posToValue(e.pos())
+        if self.isSliderDown() and not self.hasTracking():
+            self.setSliderPosition(value)
+            self._adjustHandlePos()
+            self.update()
+            return
+
+        # setValue also emits sliderMoved while pressed. Keep valueChanged first.
+        previous = self.value()
+        with QSignalBlocker(self):
+            self.setValue(value)
+        if self.value() != previous:
+            self.valueChanged.emit(self.value())
         self.sliderMoved.emit(self.value())
 
     @property
@@ -138,7 +156,7 @@ class Slider(QSlider):
 
     def _adjustHandlePos(self):
         total = max(self.maximum() - self.minimum(), 1)
-        delta = int((self.value() - self.minimum()) / total * self.grooveLength)
+        delta = int((self.sliderPosition() - self.minimum()) / total * self.grooveLength)
 
         if self.orientation() == Qt.Orientation.Vertical:
             self.handle.move(0, delta)
@@ -178,7 +196,7 @@ class Slider(QSlider):
             return
 
         painter.setBrush(autoFallbackThemeColor(self.lightGrooveColor, self.darkGrooveColor))
-        aw = (self.value() - self.minimum()) / (self.maximum() - self.minimum()) * (w - r*2)
+        aw = (self.sliderPosition() - self.minimum()) / (self.maximum() - self.minimum()) * (w - r*2)
         painter.drawRoundedRect(QRectF(r, r-2, aw, 4), 2, 2)
 
     def _drawVerticalGroove(self, painter: QPainter):
@@ -189,7 +207,7 @@ class Slider(QSlider):
             return
 
         painter.setBrush(autoFallbackThemeColor(self.lightGrooveColor, self.darkGrooveColor))
-        ah = (self.value() - self.minimum()) / (self.maximum() - self.minimum()) * (h - r*2)
+        ah = (self.sliderPosition() - self.minimum()) / (self.maximum() - self.minimum()) * (h - r*2)
         painter.drawRoundedRect(QRectF(r-2, r, 4, ah), 2, 2)
 
     def resizeEvent(self, e):
