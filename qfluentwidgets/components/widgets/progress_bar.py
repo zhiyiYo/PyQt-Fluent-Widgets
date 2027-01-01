@@ -2,7 +2,7 @@
 from math import floor
 
 from PyQt5.QtCore import (QEasingCurve, Qt, pyqtSignal, QPropertyAnimation, pyqtProperty,
-                          QParallelAnimationGroup, QSequentialAnimationGroup, QLocale)
+                          QParallelAnimationGroup, QSequentialAnimationGroup, QLocale, QRectF)
 from PyQt5.QtGui import QPainter, QColor
 from PyQt5.QtWidgets import QProgressBar
 
@@ -156,9 +156,10 @@ class ProgressBar(QProgressBar):
         # draw bar
         painter.setPen(Qt.NoPen)
         painter.setBrush(self.barColor())
-        w = int(self.val / (self.maximum() - self.minimum()) * self.width())
+        progress = (self.val - self.minimum()) / (self.maximum() - self.minimum())
+        w = max(0, min(progress, 1)) * self.width()
         r = self.height() / 2
-        painter.drawRoundedRect(0, 0, w, self.height(), r, r)
+        painter.drawRoundedRect(QRectF(0, 0, w, self.height()), r, r)
 
     useAni = pyqtProperty(bool, isUseAni, setUseAni)
     val = pyqtProperty(float, getVal, setVal)
