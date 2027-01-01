@@ -297,6 +297,19 @@ def getStyleSheetFromFile(file: Union[str, QFile]):
     return qss
 
 
+styleSheetCache = {}
+
+
+def _renderStyleSheet(source: StyleSheetBase, theme=Theme.AUTO):
+    """ render style sheet and apply surface tint """
+    qss = renderQss(source.content(theme))
+
+    if isSurfaceTintEnabled():
+        qss = applySurfaceTint(qss)
+
+    return qss
+
+
 def getStyleSheet(source: Union[str, StyleSheetBase], theme=Theme.AUTO):
     """ get style sheet
 
@@ -313,12 +326,21 @@ def getStyleSheet(source: Union[str, StyleSheetBase], theme=Theme.AUTO):
     if isinstance(source, str):
         source = StyleSheetFile(source)
 
-    qss = renderQss(source.content(theme))
+    # only built-in style sheets are cached, the content of a file may change
+    # at run time
+    if not isinstance(source, FluentStyleSheet):
+        return _renderStyleSheet(source, theme)
 
-    if isSurfaceTintEnabled():
-        qss = applySurfaceTint(qss)
+    theme = theme if theme != Theme.AUTO else qconfig.theme
+    tint = qconfig.get(qconfig.surfaceTint)
+    key = (source, theme, qconfig.get(qconfig.themeColor).name(),
+           ",".join(qconfig.get(qconfig.fontFamilies)),
+           tint.name() if tint.isValid() else "",
+           qconfig.get(qconfig.surfaceTintStrength))
+    if key not in styleSheetCache:
+        styleSheetCache[key] = _renderStyleSheet(source, theme)
 
-    return qss
+    return styleSheetCache[key]
 
 
 def setStyleSheet(widget: QWidget, source: Union[str, StyleSheetBase], theme=Theme.AUTO, register=True):
@@ -402,6 +424,7 @@ def updateStyleSheet(lazy=False):
     lazy: bool
         whether to update the style sheet lazily, set to `True` will accelerate theme switching
     """
+    styleSheetCache.clear()
     removes = []
     for widget, file in list(styleSheetManager.items()):
         try:
