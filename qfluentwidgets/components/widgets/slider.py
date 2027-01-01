@@ -104,8 +104,8 @@ class Slider(QSlider):
         self.darkGrooveColor = QColor()
         self.setOrientation(self.orientation())
 
-        self.handle.pressed.connect(self.sliderPressed)
-        self.handle.released.connect(self.sliderReleased)
+        self.handle.pressed.connect(lambda: self.setSliderDown(True))
+        self.handle.released.connect(lambda: self.setSliderDown(False))
         self.valueChanged.connect(self._adjustHandlePos)
 
     def setThemeColor(self, light, dark):
